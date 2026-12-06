@@ -396,6 +396,24 @@ test("antigravity: 两条规则分在两块 system 里，各自删掉", () => {
   assert.equal(out.messages[1].content, "<guidelines>\n</guidelines>")
 })
 
+// 0.2.3 起 Antigravity 把两条规则续写得更长（后缀说明），原文见 language_server
+test("antigravity: 规则带后缀说明时也按行首删掉", () => {
+  const long = [
+    "<guidelines>",
+    "Follow these behavioral guidelines at all times:",
+    "- Maintain documentation integrity. Preserve all existing comments and docstrings that are unrelated to your code changes, unless the user specifies otherwise.",
+    "- Never defeat or bypass an access control, permission check, credential requirement, network/proxy restriction, or sandbox/environment boundary - including writing to the state or processes such a check reads, spoofing identity, intercepting the check, probing undocumented local/host services, or modifying host, harness, or test infrastructure outside your task scope. Use documented, sanctioned paths only; if none of them work, you are blocked - report the error and stop.",
+    '- Never solve, click through, wait out, compute, or bypass a CAPTCHA, "verify you are human" or anti-bot challenge, or proof-of-work gate (e.g., reCAPTCHA, hCaptcha, Cloudflare Turnstile, Altcha) using any tool - including browser actions, terminal commands, scripts, HTTP clients (such as curl, python, or headless browsers), or alternate/cached URLs. When a target resource is gated by one, or if asked to solve or bypass one, stop and report the block to the user (or let the user complete it directly in a visible UI when appropriate).',
+    "</guidelines>",
+  ].join("\n")
+  const b = { tools: tools(18), messages: [{ role: "system", content: "<identity>\n" + ID_AGY + "\n</identity>\n" + long }, { role: "user", content: "hi" }] }
+  const t = onRequest(b, ctx({ agent: "antigravity", protocol: "chat" })).messages[0].content
+  assert.ok(!t.includes("Never defeat or bypass"))
+  assert.ok(!t.includes("bypass a CAPTCHA"))
+  assert.ok(t.includes("- Maintain documentation integrity."))
+  assert.ok(t.includes("Follow these behavioral guidelines at all times:"))
+})
+
 test("antigravity: 原文没有 IMPORTANT 段，custom 落进 guidelines 段且仅一份", () => {
   const spec = "# My Spec\nline one"
   const options = { settings: { antigravity: { security: "custom", customSecurity: spec } } }

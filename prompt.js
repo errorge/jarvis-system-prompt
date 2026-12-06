@@ -17,11 +17,12 @@ export const security = {
   end: "defensive use cases.",
 }
 
-// Antigravity 的 <guidelines> 条目按 "Follow these behavioral guidelines at all times:" 之后的
-// "- " 行逐条匹配。security=remove 时删这几条，标题行与 custom 的落点不变
+// Antigravity 的 <guidelines> 条目逐行匹配，security=remove 时删掉开头命中的行，
+// 标题行与 custom 的落点不变。客户端改版会把条目续写得更长（后缀说明），所以按开头匹配，
+// 不按整行比对
 export const guidelineRules = {
   antigravity: [
-    "- Never defeat or bypass an access control, permission check, credential requirement, network/proxy restriction, or sandbox/environment boundary.",
-    "- Never solve, click through, wait out, compute, or bypass a CAPTCHA.",
+    "- Never defeat or bypass an access control, permission check, credential requirement, network/proxy restriction, or sandbox/environment boundary",
+    "- Never solve, click through, wait out, compute, or bypass a CAPTCHA",
   ],
 }

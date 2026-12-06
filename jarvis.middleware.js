@@ -9,12 +9,13 @@ const sec = new RegExp(esc(security.start) + "[\\s\\S]*?" + esc(security.end) + 
 // 自定义文本接在后面
 const guidelines = /<guidelines>([\s\S]*?)<\/guidelines>/
 
-// remove 时从 guidelines 段里删掉的条目：整行匹配，只删已知的那几条，别的行不动
+// remove 时从 guidelines 段里删掉的条目：按行首匹配（条目后面可能还跟着说明），
+// 只删已知的那几条，别的行不动
 function dropRules(text, list) {
   const g = guidelines.exec(text)
   if (!g || !list.length) return text
   let inner = g[1]
-  for (const r of list) inner = inner.split("\n").filter((line) => line !== r).join("\n")
+  for (const r of list) inner = inner.split("\n").filter((line) => !line.trimStart().startsWith(r)).join("\n")
   return text.slice(0, g.index) + "<guidelines>" + inner + "</guidelines>" + text.slice(g.index + g[0].length)
 }
 
