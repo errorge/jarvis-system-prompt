@@ -1,70 +1,51 @@
-# Jarvis · 人格与安全段改写插件（完整包）
+# jarvis-system-prompt
 
-一个 magpie 网关插件：**按 agent 独立替换系统提示词的身份行、删除或替换默认安全段**，其余提示词逐字保留。带可视化设置页。
+magpie 网关中间件：只改写 agent 请求里的**身份行**和 **IMPORTANT 安全段**，并向 Antigravity 的 `<guidelines>` 段追加自定义文本，其余系统提示词逐字保留。
 
-## 快速开始（3 步）
+## 做什么
+
+- 身份行替换：Claude Code（CLI / SDK 两种写法）、ZCode、Codex、Antigravity
+- 安全段三档：`remove` 删除默认 IMPORTANT 段 / `keep` 保留 / `custom` 换成自定义文本
+- Antigravity 的 `<guidelines>` 段：`remove` 时按 `prompt.js` 的 `guidelineRules` 整行删掉两条规则（防绕过访问控制 / 人机验证），标题行与其余条目不动；`keep` / `custom` 时保留
+- 原文没有 IMPORTANT 段但有 `<guidelines>` 段（Antigravity）时，`custom` 的自定义文本接在该段原有条目之后；两段都没有才前置。系统提示词分几块发都只落一份，落进含 `<guidelines>` 的那一块
+- 人格样本可切换：`jarvis`、`neutral`、任意自定义文本、`""`（不换身份）
+- 每个 agent 可单独配置人格样本与安全段策略（`settings.<agent>`），也可单独关闭
+- 旁路门禁：工具数少于 `minTools` 的请求（标题生成、代码审查、分类等）原样放行；工具写在 `input[].additional_tools` 或 `messages[].tools` 里的也算数
+- 块结构保留：只改文本内容，不动 `cache_control` 等块属性
+- fail-open：任何异常都原样放行，不弄挂请求
+
+## 不做什么
+
+- 不删环境块、skills 清单、agent types、MCP 说明、日期
+- Antigravity `<guidelines>` 段里除上面两条规则外的其他条目不删不改
+- 不改工具定义、不改用户消息
+- 不影响白名单之外的 agent
+
+## 配置（options）
+
+| 键 | 默认 | 说明 |
+|---|---|---|
+| `enabled` | `true` | 总开关 |
+| `agents` | `["claude","zcode","codex","antigravity"]` | 生效范围；`["none"]` 表示谁也不改 |
+| `settings.<agent>` | `{}` | 单个 agent 的 `persona` / `security` / `customSecurity` / `enabled` |
+| `persona` | `"jarvis"` | 样本名、自定义文本或 `""`（全局回落值） |
+| `security` | `"remove"` | remove / keep / custom（全局回落值） |
+| `customSecurity` | `""` | `security=custom` 时的替换文本（全局回落值） |
+| `minTools` | `3` | 旁路请求门禁阈值 |
+
+改 options 立即生效，无需重新打包。设置页：**Plugins → Jarvis（贾维斯）**。
+
+## 文件
+
+- `jarvis.middleware.js` — 改写逻辑（anthropic / chat / responses / gemini 四协议）
+- `prompt.js` — 身份正则、人格样本、安全段边界、Antigravity guidelines 待删条目
+- `page/` — 设置页
+- `test.mjs` — `node --test test.mjs`，53 条
+
+## 安装 / 更新
 
 ```bash
-# 1. 解压本包，进入目录
-cd jarvis-system-prompt
-
-# 2. 安装（二选一）
-./install.sh                      # 自动找 magpie 并安装
-magpie plugin add "$(pwd)"        # 或手动
-
-# 3. 打开 magpie 侧栏 → 插件 → Jarvis（贾维斯）→ 改配置 → 保存
+magpie plugin add /Users/errorge/.config/magpie/local-mw/jarvis
 ```
 
-保存后**下一条请求生效**，不用重启任何 agent。
-
-## 默认行为（开箱即用）
-
-| 项 | 默认 |
-|---|---|
-| 生效 agent | Claude Code、ZCode、Codex |
-| 身份 | 换成 `You are Jarvis,Chinese name: 贾维斯.` |
-| 默认安全段（`IMPORTANT: …`） | 删除 |
-| 旁路请求（标题/审查/分类，工具数 < 3） | 原样放行，不改 |
-| 其余提示词 / 工具定义 / 用户消息 | 逐字保留 |
-
-## 文档导航
-
-| 文件 | 内容 |
-|---|---|
-| [docs/01-安装.md](docs/01-安装.md) | 三种安装方式、更新、卸载、环境要求 |
-| [docs/02-设置页.md](docs/02-设置页.md) | 设置页每个控件的含义与操作 |
-| [docs/03-命令行配置.md](docs/03-命令行配置.md) | options 全表 + 常用命令示例 |
-| [docs/04-样本与安全策略.md](docs/04-样本与安全策略.md) | 人格样本机制、安全段三档语义、插入位置规则 |
-| [docs/05-扩展.md](docs/05-扩展.md) | 加样本、加 agent、改页面 |
-| [docs/06-测试与验证.md](docs/06-测试与验证.md) | 单元测试、抓包对比、A/B 验证法 |
-| [docs/07-故障排查.md](docs/07-故障排查.md) | 不生效、重复插入、旁路被改等问题的排查 |
-
-## 常用命令速查
-
-```bash
-magpie plugin list                                   # 看插件状态
-magpie plugin options jarvis-system-prompt           # 看当前配置
-magpie plugin off jarvis-system-prompt               # 临时关闭（恢复原提示）
-magpie plugin on  jarvis-system-prompt               # 重新打开
-magpie plugin add "$(pwd)"                           # 改过代码/页面后重新加载
-node --test test.mjs                                 # 跑 30 条单元测试
-```
-
-## 包内结构
-
-```
-package.json / jarvis.middleware.js / prompt.js / page/   插件本体（可直接安装）
-test.mjs                                                  单元测试
-install.sh                                                一键安装
-docs/                                                     中文使用文档
-LICENSE                                                   MIT
-```
-
-## 安全 properties
-
-- **fail-open**：插件任何异常都原样放行，不会弄挂请求
-- **幂等**：网关分块/分阶段/重试多次调用时，自定义文本全局只注入一份
-- **块结构保留**：不破坏 `cache_control` 提示缓存断点
-- **不含任何私有内容**：默认配置只有公开样本，无个人路径、无个人提示词
-
-许可：MIT
+改 `prompt.js` 或 `page/` 后需要重新执行上面这条；只改 options 不用。

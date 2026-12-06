@@ -34,7 +34,7 @@
 <body>
 <main>
   <h1>Jarvis · 人格与安全段</h1>
-  <p class="sub">每个 agent 独立配置。只改身份行和 IMPORTANT 安全段，其余提示词原样保留。保存后下一条请求生效。</p>
+  <p class="sub">每个 agent 独立配置。只改身份行和 IMPORTANT 安全段（Antigravity 没有 IMPORTANT 段，remove 时删 guidelines 段里的两条规则），其余提示词原样保留。保存后下一条请求生效。</p>
   <p id="load-error" role="alert" hidden></p>
 
   <section>
@@ -77,6 +77,19 @@
     </div>
     <div class="row" id="x-security-custom-row" hidden><textarea id="x-security-custom" placeholder="IMPORTANT: …"></textarea></div>
     <p class="hint">Codex 原提示没有 IMPORTANT 段：remove/keep 无差别；要用自定义规范选 custom。</p>
+  </section>
+
+  <section>
+    <div class="row"><h2>Antigravity</h2><label><input type="checkbox" id="g-on"> 启用</label></div>
+    <div class="row"><label for="g-persona">人格样本</label>
+      <select id="g-persona"><option value="jarvis">jarvis</option><option value="neutral">neutral</option><option value="">不换身份</option><option value="__custom">自定义文本…</option></select>
+    </div>
+    <div class="row" id="g-persona-custom-row" hidden><textarea id="g-persona-custom" placeholder="You are …"></textarea></div>
+    <div class="row"><label for="g-security">安全段策略</label>
+      <select id="g-security"><option value="remove">删除默认 IMPORTANT 段</option><option value="keep">保留默认</option><option value="custom">追加自定义文本到 guidelines 段</option></select>
+    </div>
+    <div class="row" id="g-security-custom-row" hidden><textarea id="g-security-custom" placeholder="IMPORTANT: …"></textarea></div>
+    <p class="hint">Antigravity 原提示没有 IMPORTANT 段：remove 删 &lt;guidelines&gt; 段里的两条规则（防绕过访问控制 / 人机验证），标题行和其他条目保留；keep 原样保留；custom 时两条规则保留，自定义文本接在段尾。</p>
   </section>
 
   <p class="hint">样本正文在插件目录的 prompt.js 里；自定义文本直接写在对应框里。某个 agent 不勾选 = 它的请求完全不动。</p>

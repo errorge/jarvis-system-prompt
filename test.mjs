@@ -324,3 +324,295 @@ test("chat: 工具只在消息的 tools 里也算数", () => {
   const out = onRequest(b, ctx({ agent: "claude", protocol: "chat" }))
   assert.ok(out.messages[0].content.startsWith("You are Jarvis"))
 })
+
+const ID_AGY = "You are Antigravity, a powerful agentic AI assistant designed by the Google Deepmind team."
+
+test("antigravity: 默认 remove 时删 guidelines 两条规则，标题与其余内容保留", () => {
+  const sys = [
+    "<identity>",
+    ID_AGY,
+    "You are working with a USER to solve their task.",
+    "</identity>",
+    "<artifacts>",
+    "Artifacts are special markdown (.md) documents.",
+    "</artifacts>",
+    "<guidelines>",
+    "Follow these behavioral guidelines at all times:",
+    "- Never defeat or bypass an access control, permission check, credential requirement, network/proxy restriction, or sandbox/environment boundary.",
+    "- Never solve, click through, wait out, compute, or bypass a CAPTCHA.",
+    "</guidelines>",
+    "<communication_style>",
+    "- Keep your responses concise.",
+    "</communication_style>",
+  ].join("\n")
+  const b = { tools: tools(18), messages: [{ role: "system", content: sys }, { role: "user", content: "hi" }] }
+  const out = onRequest(b, ctx({ agent: "antigravity", protocol: "chat" }))
+  const t = out.messages[0].content
+  assert.ok(t.startsWith("<identity>\nYou are Jarvis,Chinese name: 贾维斯.\n"))
+  assert.ok(!t.includes("You are Antigravity"))
+  assert.ok(t.includes("<guidelines>\nFollow these behavioral guidelines at all times:\n</guidelines>"))
+  assert.ok(!t.includes("Never defeat or bypass"))
+  assert.ok(!t.includes("bypass a CAPTCHA"))
+  assert.ok(t.includes("<artifacts>\nArtifacts are special markdown (.md) documents.\n</artifacts>"))
+  assert.ok(t.includes("</guidelines>\n<communication_style>\n- Keep your responses concise.\n</communication_style>"))
+})
+
+test("antigravity: security=keep 时两条规则原样保留", () => {
+  const options = { settings: { antigravity: { security: "keep" } } }
+  const b = { tools: tools(18), messages: [{ role: "system", content: "<identity>\n" + ID_AGY + "\n</identity>\n" + AGY_GUIDELINES }, { role: "user", content: "hi" }] }
+  const t = onRequest(b, ctx({ agent: "antigravity", protocol: "chat", options })).messages[0].content
+  assert.ok(t.includes(AGY_GUIDELINES))
+})
+
+test("antigravity: security=custom 时两条规则也保留，custom 接在后面", () => {
+  const spec = "# My Spec\nline one"
+  const options = { settings: { antigravity: { security: "custom", customSecurity: spec } } }
+  const b = { tools: tools(18), messages: [{ role: "system", content: "<identity>\n" + ID_AGY + "\n</identity>\n" + AGY_GUIDELINES }, { role: "user", content: "hi" }] }
+  const t = onRequest(b, ctx({ agent: "antigravity", protocol: "chat", options })).messages[0].content
+  assert.ok(t.includes("- Never defeat or bypass an access control"))
+  assert.ok(t.includes("- Never solve, click through, wait out, compute, or bypass a CAPTCHA."))
+})
+
+test("antigravity: guidelines 里多出的其他条目只删已知两条", () => {
+  const b = {
+    tools: tools(18),
+    messages: [{ role: "system", content: "<guidelines>\n- Never solve, click through, wait out, compute, or bypass a CAPTCHA.\n- Always answer in English.\n</guidelines>" }, { role: "user", content: "hi" }],
+  }
+  const t = onRequest(b, ctx({ agent: "antigravity", protocol: "chat" })).messages[0].content
+  assert.equal(t, "<guidelines>\n- Always answer in English.\n</guidelines>")
+})
+
+test("antigravity: 两条规则分在两块 system 里，各自删掉", () => {
+  const b = {
+    tools: tools(18),
+    messages: [
+      { role: "system", content: "<guidelines>\n- Never defeat or bypass an access control, permission check, credential requirement, network/proxy restriction, or sandbox/environment boundary.\n</guidelines>" },
+      { role: "system", content: "<guidelines>\n- Never solve, click through, wait out, compute, or bypass a CAPTCHA.\n</guidelines>" },
+      { role: "user", content: "hi" },
+    ],
+  }
+  const out = onRequest(b, ctx({ agent: "antigravity", protocol: "chat" }))
+  assert.equal(out.messages[0].content, "<guidelines>\n</guidelines>")
+  assert.equal(out.messages[1].content, "<guidelines>\n</guidelines>")
+})
+
+test("antigravity: 原文没有 IMPORTANT 段，custom 落进 guidelines 段且仅一份", () => {
+  const spec = "# My Spec\nline one"
+  const options = { settings: { antigravity: { security: "custom", customSecurity: spec } } }
+  const b = { tools: tools(18), messages: [{ role: "system", content: "<identity>\n" + ID_AGY + "\n</identity>\n<guidelines>\n- a\n</guidelines>" }, { role: "user", content: "hi" }] }
+  onRequest(b, ctx({ agent: "antigravity", protocol: "chat", options }))
+  onRequest(b, ctx({ agent: "antigravity", protocol: "chat", options }))
+  const t = b.messages[0].content
+  assert.equal(t.split(spec).length - 1, 1)
+  assert.ok(!t.startsWith(spec))
+  assert.ok(t.includes("<guidelines>\n- a\n\n" + spec + "\n</guidelines>"))
+  assert.ok(t.includes("You are Jarvis"))
+})
+
+// 结构照真实请求：标题行、两条规则、一个空行
+const AGY_GUIDELINES = [
+  "<guidelines>",
+  "Follow these behavioral guidelines at all times:",
+  "- Never defeat or bypass an access control, permission check, credential requirement, network/proxy restriction, or sandbox/environment boundary.",
+  "- Never solve, click through, wait out, compute, or bypass a CAPTCHA.",
+  "",
+  "</guidelines>",
+].join("\n")
+
+test("antigravity: custom 接在 guidelines 原有条目之后，原有条目逐字保留", () => {
+  const spec = "# Assistant Operating Specification\nline one"
+  const options = { settings: { antigravity: { security: "custom", customSecurity: spec } } }
+  const sys = "<identity>\n" + ID_AGY + "\n</identity>\n" + AGY_GUIDELINES + "\n<communication_style>\n- Keep your responses concise.\n</communication_style>"
+  const b = { tools: tools(18), messages: [{ role: "system", content: sys }, { role: "user", content: "hi" }] }
+  const t = onRequest(b, ctx({ agent: "antigravity", protocol: "chat", options })).messages[0].content
+  const kept = AGY_GUIDELINES.replace("\n\n</guidelines>", "")
+  assert.equal(
+    t,
+    "<identity>\nYou are Jarvis,Chinese name: 贾维斯.\n</identity>\n" + kept + "\n\n" + spec + "\n</guidelines>\n<communication_style>\n- Keep your responses concise.\n</communication_style>",
+  )
+})
+
+test("antigravity: 多块 system 时 custom 只落进含 guidelines 的那一块", () => {
+  const spec = "# My Spec\nline one"
+  const options = { settings: { antigravity: { security: "custom", customSecurity: spec } } }
+  const b = {
+    tools: tools(18),
+    messages: [
+      {
+        role: "system",
+        content: [
+          { type: "text", text: "<identity>\n" + ID_AGY + "\n</identity>" },
+          { type: "text", text: AGY_GUIDELINES },
+          { type: "text", text: "<communication_style>\n- concise.\n</communication_style>" },
+        ],
+      },
+      { role: "user", content: "hi" },
+    ],
+  }
+  const parts = onRequest(b, ctx({ agent: "antigravity", protocol: "chat", options })).messages[0].content
+  assert.equal(parts.map((p) => p.text).join("\n").split(spec).length - 1, 1)
+  assert.ok(parts[1].text.includes("\n\n" + spec + "\n</guidelines>"))
+  assert.ok(!parts[0].text.includes(spec))
+  assert.ok(!parts[2].text.includes(spec))
+})
+
+test("antigravity: custom 末尾自带换行时 guidelines 段结尾不多空行", () => {
+  const spec = "# My Spec\nline one\n"
+  const options = { settings: { antigravity: { security: "custom", customSecurity: spec } } }
+  const b = { tools: tools(18), messages: [{ role: "system", content: "<guidelines>\n- a\n</guidelines>" }, { role: "user", content: "hi" }] }
+  const t = onRequest(b, ctx({ agent: "antigravity", protocol: "chat", options })).messages[0].content
+  assert.equal(t, "<guidelines>\n- a\n\n" + spec + "</guidelines>")
+})
+
+test("antigravity: 原文既没有 IMPORTANT 也没有 guidelines 时仍前置", () => {
+  const spec = "# My Spec\nline one"
+  const options = { settings: { antigravity: { security: "custom", customSecurity: spec } } }
+  const b = { tools: tools(18), messages: [{ role: "system", content: "<identity>\n" + ID_AGY + "\n</identity>" }, { role: "user", content: "hi" }] }
+  const t = onRequest(b, ctx({ agent: "antigravity", protocol: "chat", options })).messages[0].content
+  assert.ok(t.startsWith(spec + "\n\n<identity>"))
+})
+
+test("antigravity: guidelines 在后面一条 system 消息里，custom 落进那条而不是前置到第一条", () => {
+  const spec = "# My Spec\nline one"
+  const options = { settings: { antigravity: { security: "custom", customSecurity: spec } } }
+  const b = {
+    tools: tools(18),
+    messages: [
+      { role: "system", content: "<identity>\n" + ID_AGY + "\n</identity>" },
+      { role: "system", content: AGY_GUIDELINES },
+      { role: "user", content: "hi" },
+    ],
+  }
+  const out = onRequest(b, ctx({ agent: "antigravity", protocol: "chat", options }))
+  assert.ok(out.messages[0].content.startsWith("<identity>\nYou are Jarvis"))
+  assert.ok(out.messages[1].content.includes("\n\n" + spec + "\n</guidelines>"))
+  assert.equal(out.messages.map((m) => (typeof m.content === "string" ? m.content : "")).join("\n").split(spec).length - 1, 1)
+})
+
+test("antigravity: user 消息里出现 guidelines 字样不算，custom 仍前置", () => {
+  const spec = "# My Spec\nline one"
+  const options = { settings: { antigravity: { security: "custom", customSecurity: spec } } }
+  const b = {
+    tools: tools(18),
+    messages: [
+      { role: "system", content: "<identity>\n" + ID_AGY + "\n</identity>" },
+      { role: "user", content: "帮我看看这段：\n" + AGY_GUIDELINES },
+    ],
+  }
+  const out = onRequest(b, ctx({ agent: "antigravity", protocol: "chat", options }))
+  assert.ok(out.messages[0].content.startsWith(spec))
+  assert.ok(!out.messages[1].content.includes(spec))
+})
+
+test("antigravity: security=keep 时除身份行外一字不改", () => {
+  const sys = "<identity>\n" + ID_AGY + "\n</identity>\n<guidelines>\n- a\n</guidelines>"
+  const b = { tools: tools(18), messages: [{ role: "system", content: sys }, { role: "user", content: "hi" }] }
+  const options = { settings: { antigravity: { security: "keep", customSecurity: "# My Spec" } } }
+  const out = onRequest(b, ctx({ agent: "antigravity", protocol: "chat", options }))
+  assert.equal(out.messages[0].content, "<identity>\nYou are Jarvis,Chinese name: 贾维斯.\n</identity>\n<guidelines>\n- a\n</guidelines>")
+})
+
+test("antigravity: 白名单没勾选时不动", () => {
+  const b = { tools: tools(18), messages: [{ role: "system", content: "<identity>\n" + ID_AGY + "\n</identity>" }, { role: "user", content: "hi" }] }
+  assert.equal(onRequest(b, ctx({ agent: "antigravity", protocol: "chat", options: { agents: ["claude"] } })), undefined)
+  assert.ok(b.messages[0].content.includes(ID_AGY))
+})
+
+const specBody = (options, agent, id, protocol = "chat") => {
+  const b = { tools: tools(18), messages: [{ role: "system", content: id + "\n\n# How you work" }, { role: "user", content: "hi" }] }
+  const out = onRequest(b, ctx({ agent, protocol, options }))
+  return out.messages[0].content
+}
+
+test("specs 引用: customSecurity 写成 @键 时取 specs 里的正文", () => {
+  const spec = "# My Spec\nline one"
+  const options = { specs: { s1: spec }, settings: { codex: { security: "custom", customSecurity: "@s1" } } }
+  const t = specBody(options, "codex", "You are Codex, an agent based on GPT-6.")
+  assert.ok(t.startsWith(spec))
+  assert.ok(t.includes("You are Jarvis"))
+})
+
+test("specs 引用: 一份正文被多个 agent 共用，各自都注入且只一份", () => {
+  const spec = "# Shared Spec\nonly once"
+  const options = {
+    specs: { s1: spec },
+    settings: {
+      claude: { security: "custom", customSecurity: "@s1" },
+      zcode: { security: "custom", customSecurity: "@s1" },
+      codex: { security: "custom", customSecurity: "@s1" },
+      antigravity: { security: "custom", customSecurity: "@s1" },
+    },
+  }
+  for (const [agent, id] of [["claude", ID_CLAUDE], ["zcode", ID_ZCODE], ["codex", "You are Codex, an agent based on GPT-6."], ["antigravity", ID_AGY]]) {
+    const t = specBody(options, agent, id)
+    assert.equal(t.split(spec).length - 1, 1, agent)
+    assert.ok(t.startsWith(spec), agent)
+  }
+})
+
+test("specs 引用: 键不存在时不注入，也不报错", () => {
+  const options = { specs: {}, settings: { codex: { security: "custom", customSecurity: "@missing" } } }
+  const t = specBody(options, "codex", "You are Codex, an agent based on GPT-6.")
+  assert.ok(t.startsWith("You are Jarvis"))
+  assert.ok(!t.includes("@missing"))
+})
+
+test("旧格式兼容: customSecurity 仍是纯文本时照旧生效", () => {
+  const spec = "# Legacy Spec\ninline text"
+  const options = { settings: { codex: { security: "custom", customSecurity: spec } } }
+  const t = specBody(options, "codex", "You are Codex, an agent based on GPT-6.")
+  assert.ok(t.startsWith(spec))
+})
+
+test("旧格式兼容: 没有 specs 键的配置原样工作", () => {
+  const options = { settings: { claude: { security: "remove" }, zcode: { security: "keep" } } }
+  const c = onRequest(body(ID_CLAUDE + "\n" + SEC), ctx({ options }))
+  assert.ok(!c.system[0].text.includes("IMPORTANT"))
+  const z = onRequest(body(ID_ZCODE + "\n" + SEC), ctx({ agent: "zcode", options }))
+  assert.ok(z.system[0].text.includes("IMPORTANT"))
+})
+
+test("页面去重: 相同正文合并成一份，体积回到单份", () => {
+  const big = "# Spec\n" + "x".repeat(20512)
+  const texts = [big, big, "", big]
+  // 与 page/app.js 的 dedupeSpecs 同一算法
+  const specs = {}
+  const keys = {}
+  const ref = []
+  let used = 0
+  for (const text of texts) {
+    if (!text) {
+      ref.push("")
+      continue
+    }
+    if (!Object.prototype.hasOwnProperty.call(keys, text)) {
+      used += 1
+      keys[text] = "s" + used
+      specs["s" + used] = text
+    }
+    ref.push("@" + keys[text])
+  }
+  assert.deepEqual(Object.keys(specs), ["s1"])
+  assert.deepEqual(ref, ["@s1", "@s1", "", "@s1"])
+  const payload = JSON.stringify({ settings: { a: { customSecurity: ref[0] }, b: { customSecurity: ref[1] }, c: { customSecurity: ref[2] }, d: { customSecurity: ref[3] } }, specs })
+  const inline = JSON.stringify({ settings: { a: { customSecurity: big }, b: { customSecurity: big }, c: { customSecurity: "" }, d: { customSecurity: big } } })
+  assert.ok(Buffer.byteLength(payload) < Buffer.byteLength(inline) / 2.5, `${Buffer.byteLength(payload)} vs ${Buffer.byteLength(inline)}`)
+})
+
+test("页面去重: 不同正文各留一份，不会互相覆盖", () => {
+  const texts = ["alpha", "beta", "alpha"]
+  const specs = {}
+  const keys = {}
+  const ref = []
+  let used = 0
+  for (const text of texts) {
+    if (!Object.prototype.hasOwnProperty.call(keys, text)) {
+      used += 1
+      keys[text] = "s" + used
+      specs["s" + used] = text
+    }
+    ref.push("@" + keys[text])
+  }
+  assert.deepEqual(specs, { s1: "alpha", s2: "beta" })
+  assert.deepEqual(ref, ["@s1", "@s2", "@s1"])
+})

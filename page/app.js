@@ -3,7 +3,8 @@
   var AGENTS = [
     { id: "claude", p: "c" },
     { id: "zcode", p: "z" },
-    { id: "codex", p: "x" }
+    { id: "codex", p: "x" },
+    { id: "antigravity", p: "g" }
   ]
   var opts = {}
   var loaded = false
@@ -14,9 +15,41 @@
     return s && typeof s === "object" ? s : {}
   }
 
+  // 自定义规范正文只存一份（opts.specs），各 agent 记它的键：几份一样的正文会把
+  // 保存请求撑过宿主的请求体上限。没走引用的纯文本照旧认。
+  function specText(v, fallback) {
+    if (typeof v !== "string" || !v) return typeof fallback === "string" ? fallback : ""
+    if (v.charAt(0) === "@" && opts.specs && typeof opts.specs === "object") {
+      var t = opts.specs[v.slice(1)]
+      return typeof t === "string" ? t : ""
+    }
+    return v
+  }
+
+  // 按内容定键：同一段正文只留一份，几处写的一样就落到同一个键上
+  function dedupeSpecs(texts) {
+    var specs = {}
+    var keys = {}
+    var ref = []
+    var used = 0
+    texts.forEach(function (text) {
+      if (!text) {
+        ref.push("")
+        return
+      }
+      if (!Object.prototype.hasOwnProperty.call(keys, text)) {
+        used += 1
+        keys[text] = "s" + used
+        specs["s" + used] = text
+      }
+      ref.push("@" + keys[text])
+    })
+    return { specs: specs, ref: ref }
+  }
+
   function fillAgent(a) {
     var s = per(a.id)
-    var agents = Array.isArray(opts.agents) ? opts.agents : ["claude", "zcode", "codex"]
+    var agents = Array.isArray(opts.agents) ? opts.agents : ["claude", "zcode", "codex", "antigravity"]
     $(a.p + "-on").checked = agents.indexOf(a.id) >= 0 && s.enabled !== false
 
     var persona = typeof s.persona === "string" ? s.persona : (typeof opts.persona === "string" ? opts.persona : "jarvis")
@@ -32,8 +65,7 @@
     var sec = s.security === "keep" || s.security === "custom" ? s.security
       : (opts.security === "keep" || opts.security === "custom" ? opts.security : "remove")
     $(a.p + "-security").value = sec
-    $(a.p + "-security-custom").value = typeof s.customSecurity === "string" ? s.customSecurity
-      : (typeof opts.customSecurity === "string" ? opts.customSecurity : "")
+    $(a.p + "-security-custom").value = specText(s.customSecurity, opts.customSecurity)
     $(a.p + "-security-custom-row").hidden = sec !== "custom"
   }
 
@@ -50,18 +82,20 @@
     next.minTools = Math.max(0, parseInt($("minTools").value, 10) || 0)
     var agents = []
     var settings = {}
+    var texts = []
     AGENTS.forEach(function (a) {
       if ($(a.p + "-on").checked) agents.push(a.id)
+      texts.push($(a.p + "-security-custom").value)
+    })
+    var d = dedupeSpecs(texts)
+    AGENTS.forEach(function (a, i) {
       var persona = $(a.p + "-persona").value
       if (persona === "__custom") persona = $(a.p + "-persona-custom").value
-      settings[a.id] = {
-        persona: persona,
-        security: $(a.p + "-security").value,
-        customSecurity: $(a.p + "-security-custom").value
-      }
+      settings[a.id] = { persona: persona, security: $(a.p + "-security").value, customSecurity: d.ref[i] }
     })
     next.agents = agents.length ? agents : ["none"]
     next.settings = settings
+    next.specs = d.specs
     return next
   }
 
