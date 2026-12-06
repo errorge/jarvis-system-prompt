@@ -43,7 +43,8 @@ function makeFix(agent, o) {
   const pick = (v) => (v === "keep" || v === "custom" ? v : null)
   const mode = pick(per.security) || pick(o.security) || "remove"
   const custom = specText(o, per.customSecurity, o.customSecurity)
-  const drop = mode === "remove" && Array.isArray(guidelineRules[agent]) ? guidelineRules[agent] : []
+  // remove 删了不补；custom 先删再把自己的文本接上（"换成我的" 要两件事一起做）
+  const drop = mode !== "keep" && Array.isArray(guidelineRules[agent]) ? guidelineRules[agent] : []
   // 一次请求里 custom 只允许出现一份：跨块、跨协议阶段都靠它判重
   let inserted = false
   let held = false
@@ -54,6 +55,7 @@ function makeFix(agent, o) {
     if (mode === "remove") {
       out = dropRules(out.replace(sec, ""), drop)
     } else if (mode === "custom") {
+      if (drop.length) out = dropRules(out, drop)
       if (out.includes(security.start)) {
         // 同一份提示词可能被客户端发在两处（system + system 消息）：
         // custom 只注入第一次，其余出现处只删默认安全段

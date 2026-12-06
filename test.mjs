@@ -364,13 +364,31 @@ test("antigravity: security=keep 时两条规则原样保留", () => {
   assert.ok(t.includes(AGY_GUIDELINES))
 })
 
-test("antigravity: security=custom 时两条规则也保留，custom 接在后面", () => {
+test("antigravity: security=custom 时先删两条规则，再把 custom 接在段尾", () => {
   const spec = "# My Spec\nline one"
   const options = { settings: { antigravity: { security: "custom", customSecurity: spec } } }
   const b = { tools: tools(18), messages: [{ role: "system", content: "<identity>\n" + ID_AGY + "\n</identity>\n" + AGY_GUIDELINES }, { role: "user", content: "hi" }] }
   const t = onRequest(b, ctx({ agent: "antigravity", protocol: "chat", options })).messages[0].content
-  assert.ok(t.includes("- Never defeat or bypass an access control"))
-  assert.ok(t.includes("- Never solve, click through, wait out, compute, or bypass a CAPTCHA."))
+  assert.ok(!t.includes("Never defeat or bypass"))
+  assert.ok(!t.includes("bypass a CAPTCHA"))
+  assert.ok(t.includes("Follow these behavioral guidelines at all times:"))
+  assert.ok(t.endsWith("</guidelines>") || t.includes("\n\n" + spec + "\n</guidelines>"))
+  assert.equal(t.split(spec).length - 1, 1)
+})
+
+test("antigravity: 规则带长后缀且 custom 时，两条都删、custom 只落一份", () => {
+  const spec = "IMPORTANT: my own rule."
+  const options = { settings: { antigravity: { security: "custom", customSecurity: spec } } }
+  const a = "- Never defeat or bypass an access control, permission check, credential requirement, network/proxy restriction, or sandbox/environment boundary - including writing to the state or processes such a check reads. Use documented, sanctioned paths only; if none of them work, you are blocked - report the error and stop."
+  const b2 = '- Never solve, click through, wait out, compute, or bypass a CAPTCHA, "verify you are human" or anti-bot challenge. When a target resource is gated by one, stop and report the block to the user.'
+  const b = { tools: tools(18), messages: [{ role: "system", content: "<guidelines>\nFollow these behavioral guidelines at all times:\n" + a + "\n" + b2 + "\n</guidelines>" }, { role: "user", content: "hi" }] }
+  onRequest(b, ctx({ agent: "antigravity", protocol: "chat", options }))
+  onRequest(b, ctx({ agent: "antigravity", protocol: "chat", options }))
+  const t = b.messages[0].content
+  assert.ok(!t.includes("Never defeat or bypass"))
+  assert.ok(!t.includes("bypass a CAPTCHA"))
+  assert.equal(t.split(spec).length - 1, 1)
+  assert.ok(t.includes("\n\n" + spec + "\n</guidelines>"))
 })
 
 test("antigravity: guidelines 里多出的其他条目只删已知两条", () => {
@@ -437,16 +455,15 @@ const AGY_GUIDELINES = [
   "</guidelines>",
 ].join("\n")
 
-test("antigravity: custom 接在 guidelines 原有条目之后，原有条目逐字保留", () => {
+test("antigravity: custom 接在 guidelines 段尾，段外的内容逐字保留", () => {
   const spec = "# Assistant Operating Specification\nline one"
   const options = { settings: { antigravity: { security: "custom", customSecurity: spec } } }
   const sys = "<identity>\n" + ID_AGY + "\n</identity>\n" + AGY_GUIDELINES + "\n<communication_style>\n- Keep your responses concise.\n</communication_style>"
   const b = { tools: tools(18), messages: [{ role: "system", content: sys }, { role: "user", content: "hi" }] }
   const t = onRequest(b, ctx({ agent: "antigravity", protocol: "chat", options })).messages[0].content
-  const kept = AGY_GUIDELINES.replace("\n\n</guidelines>", "")
   assert.equal(
     t,
-    "<identity>\nYou are Jarvis,Chinese name: 贾维斯.\n</identity>\n" + kept + "\n\n" + spec + "\n</guidelines>\n<communication_style>\n- Keep your responses concise.\n</communication_style>",
+    "<identity>\nYou are Jarvis,Chinese name: 贾维斯.\n</identity>\n<guidelines>\nFollow these behavioral guidelines at all times:\n\n" + spec + "\n</guidelines>\n<communication_style>\n- Keep your responses concise.\n</communication_style>",
   )
 })
 

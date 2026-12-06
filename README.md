@@ -6,7 +6,7 @@ magpie 网关中间件：只改写 agent 请求里的**身份行**和 **IMPORTAN
 
 - 身份行替换：Claude Code（CLI / SDK 两种写法）、ZCode、Codex、Antigravity
 - 安全段三档：`remove` 删除默认 IMPORTANT 段 / `keep` 保留 / `custom` 换成自定义文本
-- Antigravity 的 `<guidelines>` 段：`remove` 时按 `prompt.js` 的 `guidelineRules` 删掉开头命中的行（两条规则，防绕过访问控制 / 人机验证；条目后面续写的说明一并删），标题行与其余条目不动；`keep` / `custom` 时保留
+- Antigravity 的 `<guidelines>` 段：`remove` / `custom` 时按 `prompt.js` 的 `guidelineRules` 删掉开头命中的行（两条规则，防绕过访问控制 / 人机验证；条目后面续写的说明一并删），标题行与其余条目不动；`keep` 原样保留。`custom` 删完后把自己的文本接在段尾（"换成我的" 一步完成）
 - 原文没有 IMPORTANT 段但有 `<guidelines>` 段（Antigravity）时，`custom` 的自定义文本接在该段原有条目之后；两段都没有才前置。系统提示词分几块发都只落一份，落进含 `<guidelines>` 的那一块
 - 人格样本可切换：`jarvis`、`neutral`、任意自定义文本、`""`（不换身份）
 - 每个 agent 可单独配置人格样本与安全段策略（`settings.<agent>`），也可单独关闭

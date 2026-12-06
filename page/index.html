@@ -86,10 +86,10 @@
     </div>
     <div class="row" id="g-persona-custom-row" hidden><textarea id="g-persona-custom" placeholder="You are …"></textarea></div>
     <div class="row"><label for="g-security">安全段策略</label>
-      <select id="g-security"><option value="remove">删除默认 IMPORTANT 段</option><option value="keep">保留默认</option><option value="custom">追加自定义文本到 guidelines 段</option></select>
+      <select id="g-security"><option value="remove">删除 guidelines 两条规则</option><option value="keep">保留默认</option><option value="custom">删两条规则并换成自定义文本</option></select>
     </div>
     <div class="row" id="g-security-custom-row" hidden><textarea id="g-security-custom" placeholder="IMPORTANT: …"></textarea></div>
-    <p class="hint">Antigravity 原提示没有 IMPORTANT 段：remove 删 &lt;guidelines&gt; 段里的两条规则（防绕过访问控制 / 人机验证），标题行和其他条目保留；keep 原样保留；custom 时两条规则保留，自定义文本接在段尾。</p>
+    <p class="hint">Antigravity 原提示没有 IMPORTANT 段：remove 删 &lt;guidelines&gt; 段里的两条规则（防绕过访问控制 / 人机验证），标题行和其他条目保留；keep 原样保留；custom 先删两条规则，再把自定义文本接在段尾。</p>
   </section>
 
   <p class="hint">样本正文在插件目录的 prompt.js 里；自定义文本直接写在对应框里。某个 agent 不勾选 = 它的请求完全不动。</p>
